@@ -76,8 +76,9 @@ npm start
 
 Notes:
 
-- The app does **not** automatically load values from `.env`. Set variables in your shell or in the hosting dashboard; `.env.example` lists the names as a reference. Never commit real secrets.
+- The app does **not** automatically load values from `.env`. Set variables in your shell or in the hosting dashboard; `.env.example` lists the names with blank values. Never commit real secrets.
 - When `NODE_ENV=production`, admin login stays disabled (HTTP 503) until both `ADMIN_PASSWORD` (8+ characters) and `ADMIN_SESSION_SECRET` (16+ characters) are set. The storefront still works.
+- If the 503 message says a variable is "not visible" or "shorter than the required" length, fix that variable in the hosting dashboard for the deployment's environment (Production or Preview), then redeploy. The error never includes the values. On Vercel, use the exact names `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET`, enable them for the environment you are opening, and add them to the same Vercel project that serves the URL.
 - Changing `ADMIN_SESSION_SECRET` signs out existing admin sessions.
 
 ### Scripts
@@ -288,8 +289,8 @@ Category slugs: `shirts`, `t-shirts`, `jeans`, `jackets`.
 ## Before publishing
 
 1. **Run the checks:** `npm test` must print the build passing and `0 failed`. Both checks are self-contained and need no database or secrets.
-2. **Review the diff:** `git status` and `git diff --stat`. Changes are intentionally left uncommitted; commit only after you are happy with them.
-3. **Set the admin variables in production:** on your host, set `NODE_ENV=production`, a strong `ADMIN_PASSWORD` (8+ characters) and a long random `ADMIN_SESSION_SECRET` (16+ characters). Never keep the local preview password or placeholder values on a public site.
+2. **Review the diff:** `git status` and `git diff --stat` before committing. Never stage `.env`, `data/`, `storage/` or any real secret.
+3. **Set the admin variables in production:** on your host, set a strong `ADMIN_PASSWORD` (8+ characters) and a long random `ADMIN_SESSION_SECRET` (16+ characters). Vercel sets `NODE_ENV=production` automatically. Never keep the local preview password or placeholder values on a public site. After changing environment variables, redeploy so the new values reach the running function.
 4. **Decide on demo order storage:** local `storage/demo-orders.json` persists across restarts on a normal Node server. On serverless hosts (such as Vercel) the temp file is ephemeral and may reset or differ per instance; use a normal Node host if you want the demo order history to persist.
 5. **Check the Google verification tag:** `public/index.html` still carries a `google-site-verification` meta tag from an earlier task. Keep it if it belongs to your Search Console property; otherwise replace or remove it.
 6. **Set hosting environment:** `PORT` is optional (defaults to `3000`). For a Node host, use `npm start`. For Vercel, import the repo — `vercel.json` and `api/index.js` are included, keeping the serverless storage caveat above in mind.
@@ -297,4 +298,25 @@ Category slugs: `shirts`, `t-shirts`, `jeans`, `jackets`.
 8. **Footer contact details:** the footer shows the contact email `srirammurthi2007@gmail.com` and keeps the existing LinkedIn, Discord and YouTube URLs as icons that open in new tabs. If the email or a profile changes, update `CONTACT_EMAIL` / `SOCIAL_LINKS` in `public/js/app.js`, `scripts/build.js` and `tests/api-smoke.js` together so the checks keep matching.
 9. **Optional smoke check after deploy:** `BASE_URL=https://your-domain npm run test:api` runs the public catalogue, page and fake-checkout checks against the live deployment. Note that those checkout calls will add demo orders to that deployment's admin log. Admin sign-in checks are skipped against a remote URL because the deployment password is private.
 
-Nothing has been committed, pushed or deployed yet.
+### Troubleshooting "Admin panel is not configured on this deployment"
+
+The admin API returns HTTP 503 with a non-secret diagnostic, for example:
+
+```json
+{
+  "error": "Admin panel is not configured on this deployment: ADMIN_SESSION_SECRET is shorter than the required 16 characters. ...",
+  "code": "ADMIN_PANEL_NOT_CONFIGURED",
+  "admin": {
+    "configured": false,
+    "production": true,
+    "usingFallback": false,
+    "checks": { "ADMIN_PASSWORD": "ok", "ADMIN_SESSION_SECRET": "too_short" },
+    "requirements": {
+      "ADMIN_PASSWORD": { "minLength": 8 },
+      "ADMIN_SESSION_SECRET": { "minLength": 16 }
+    }
+  }
+}
+```
+
+`checks` can be `ok`, `missing` or `too_short`. `missing` means the running deployment cannot see a variable with that exact name (check the Vercel project, environment scope and spelling). `too_short` means the variable is set but does not meet the minimum length; update it in Vercel, then redeploy. Values are never returned.

@@ -16,9 +16,18 @@ const ADMIN_COOKIE = 'sriram_admin_session';
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const DEV_PASSWORD = 'sriram-demo-admin';
 const DEV_SESSION_SECRET = 'sriram-hub-local-preview-session-secret';
+const ADMIN_REQUIREMENTS = Object.freeze({
+  ADMIN_PASSWORD: 8,
+  ADMIN_SESSION_SECRET: 16,
+});
 
 function isProduction(env = process.env) {
   return env.NODE_ENV === 'production';
+}
+
+function credentialCheck(value, minLength) {
+  if (typeof value !== 'string' || value.length === 0) return 'missing';
+  return value.length >= minLength ? 'ok' : 'too_short';
 }
 
 function getAdminConfig(env = process.env) {
@@ -27,7 +36,14 @@ function getAdminConfig(env = process.env) {
   const envSecret = typeof env.ADMIN_SESSION_SECRET === 'string' ? env.ADMIN_SESSION_SECRET : '';
   const password = envPassword || (production ? '' : DEV_PASSWORD);
   const sessionSecret = envSecret || (production ? '' : DEV_SESSION_SECRET);
-  const strongEnough = !production || (password.length >= 8 && sessionSecret.length >= 16);
+  const checks = {
+    ADMIN_PASSWORD: credentialCheck(envPassword, ADMIN_REQUIREMENTS.ADMIN_PASSWORD),
+    ADMIN_SESSION_SECRET: credentialCheck(envSecret, ADMIN_REQUIREMENTS.ADMIN_SESSION_SECRET),
+  };
+  const strongEnough =
+    !production ||
+    (password.length >= ADMIN_REQUIREMENTS.ADMIN_PASSWORD &&
+      sessionSecret.length >= ADMIN_REQUIREMENTS.ADMIN_SESSION_SECRET);
   return {
     configured: Boolean(password && sessionSecret && strongEnough),
     production,
@@ -36,7 +52,43 @@ function getAdminConfig(env = process.env) {
     cookieName: ADMIN_COOKIE,
     ttlMs: SESSION_TTL_MS,
     usingFallback: !production && (!envPassword || !envSecret),
+    checks,
   };
+}
+
+/**
+ * Non-secret setup details safe to return in an admin API error.
+ * Never include the configured values or their exact lengths.
+ */
+function getAdminDiagnostics(config = getAdminConfig()) {
+  return {
+    configured: config.configured,
+    production: config.production,
+    usingFallback: config.usingFallback,
+    checks: {
+      ADMIN_PASSWORD: config.checks.ADMIN_PASSWORD,
+      ADMIN_SESSION_SECRET: config.checks.ADMIN_SESSION_SECRET,
+    },
+    requirements: {
+      ADMIN_PASSWORD: { minLength: ADMIN_REQUIREMENTS.ADMIN_PASSWORD },
+      ADMIN_SESSION_SECRET: { minLength: ADMIN_REQUIREMENTS.ADMIN_SESSION_SECRET },
+    },
+  };
+}
+
+function describeAdminConfigIssue(config = getAdminConfig()) {
+  const problems = [];
+  for (const name of ['ADMIN_PASSWORD', 'ADMIN_SESSION_SECRET']) {
+    const state = config.checks[name];
+    const minLength = ADMIN_REQUIREMENTS[name];
+    if (state === 'missing') {
+      problems.push(`${name} is not visible to this deployment`);
+    } else if (state === 'too_short') {
+      problems.push(`${name} is shorter than the required ${minLength} characters`);
+    }
+  }
+  const detail = problems.length > 0 ? problems.join('; ') : 'admin configuration is invalid';
+  return `Admin panel is not configured on this deployment: ${detail}. Update ADMIN_PASSWORD (8+ characters) and/or ADMIN_SESSION_SECRET (16+ characters) in the hosting project's environment variables for this deployment target, then redeploy.`;
 }
 
 function sha256(value) {
@@ -123,7 +175,10 @@ module.exports = {
   ADMIN_COOKIE,
   SESSION_TTL_MS,
   DEV_PASSWORD,
+  ADMIN_REQUIREMENTS,
   getAdminConfig,
+  getAdminDiagnostics,
+  describeAdminConfigIssue,
   verifyAdminPassword,
   createAdminSession,
   verifyAdminSession,

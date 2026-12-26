@@ -951,6 +951,8 @@ const {
 } = require('./src/catalog');
 const {
   getAdminConfig,
+  getAdminDiagnostics,
+  describeAdminConfigIssue,
   verifyAdminPassword,
   createAdminSession,
   getAdminSession,
@@ -1027,12 +1029,19 @@ function noteFailedLogin(key, now) {
   return current;
 }
 
+function sendAdminNotConfigured(res) {
+  const config = getAdminConfig();
+  return res.status(503).json({
+    error: describeAdminConfigIssue(config),
+    code: 'ADMIN_PANEL_NOT_CONFIGURED',
+    admin: getAdminDiagnostics(config),
+  });
+}
+
 function requireAdmin(req, res, next) {
   res.setHeader('Cache-Control', 'no-store');
   if (!getAdminConfig().configured) {
-    return res.status(503).json({
-      error: 'Admin panel is not configured on this deployment. Set ADMIN_PASSWORD and ADMIN_SESSION_SECRET.',
-    });
+    return sendAdminNotConfigured(res);
   }
   if (!getAdminSession(req)) {
     return res.status(401).json({ error: 'Admin login required.' });
@@ -1247,9 +1256,7 @@ app.post('/api/admin/login', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const config = getAdminConfig();
   if (!config.configured) {
-    return res.status(503).json({
-      error: 'Admin panel is not configured on this deployment. Set ADMIN_PASSWORD and ADMIN_SESSION_SECRET.',
-    });
+    return sendAdminNotConfigured(res);
   }
 
   const now = Date.now();
@@ -1660,9 +1667,18 @@ const ADMIN_COOKIE = 'sriram_admin_session';
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const DEV_PASSWORD = 'sriram-demo-admin';
 const DEV_SESSION_SECRET = 'sriram-hub-local-preview-session-secret';
+const ADMIN_REQUIREMENTS = Object.freeze({
+  ADMIN_PASSWORD: 8,
+  ADMIN_SESSION_SECRET: 16,
+});
 
 function isProduction(env = process.env) {
   return env.NODE_ENV === 'production';
+}
+
+function credentialCheck(value, minLength) {
+  if (typeof value !== 'string' || value.length === 0) return 'missing';
+  return value.length >= minLength ? 'ok' : 'too_short';
 }
 
 function getAdminConfig(env = process.env) {
@@ -1671,7 +1687,14 @@ function getAdminConfig(env = process.env) {
   const envSecret = typeof env.ADMIN_SESSION_SECRET === 'string' ? env.ADMIN_SESSION_SECRET : '';
   const password = envPassword || (production ? '' : DEV_PASSWORD);
   const sessionSecret = envSecret || (production ? '' : DEV_SESSION_SECRET);
-  const strongEnough = !production || (password.length >= 8 && sessionSecret.length >= 16);
+  const checks = {
+    ADMIN_PASSWORD: credentialCheck(envPassword, ADMIN_REQUIREMENTS.ADMIN_PASSWORD),
+    ADMIN_SESSION_SECRET: credentialCheck(envSecret, ADMIN_REQUIREMENTS.ADMIN_SESSION_SECRET),
+  };
+  const strongEnough =
+    !production ||
+    (password.length >= ADMIN_REQUIREMENTS.ADMIN_PASSWORD &&
+      sessionSecret.length >= ADMIN_REQUIREMENTS.ADMIN_SESSION_SECRET);
   return {
     configured: Boolean(password && sessionSecret && strongEnough),
     production,
@@ -1680,7 +1703,43 @@ function getAdminConfig(env = process.env) {
     cookieName: ADMIN_COOKIE,
     ttlMs: SESSION_TTL_MS,
     usingFallback: !production && (!envPassword || !envSecret),
+    checks,
   };
+}
+
+/**
+ * Non-secret setup details safe to return in an admin API error.
+ * Never include the configured values or their exact lengths.
+ */
+function getAdminDiagnostics(config = getAdminConfig()) {
+  return {
+    configured: config.configured,
+    production: config.production,
+    usingFallback: config.usingFallback,
+    checks: {
+      ADMIN_PASSWORD: config.checks.ADMIN_PASSWORD,
+      ADMIN_SESSION_SECRET: config.checks.ADMIN_SESSION_SECRET,
+    },
+    requirements: {
+      ADMIN_PASSWORD: { minLength: ADMIN_REQUIREMENTS.ADMIN_PASSWORD },
+      ADMIN_SESSION_SECRET: { minLength: ADMIN_REQUIREMENTS.ADMIN_SESSION_SECRET },
+    },
+  };
+}
+
+function describeAdminConfigIssue(config = getAdminConfig()) {
+  const problems = [];
+  for (const name of ['ADMIN_PASSWORD', 'ADMIN_SESSION_SECRET']) {
+    const state = config.checks[name];
+    const minLength = ADMIN_REQUIREMENTS[name];
+    if (state === 'missing') {
+      problems.push(`${name} is not visible to this deployment`);
+    } else if (state === 'too_short') {
+      problems.push(`${name} is shorter than the required ${minLength} characters`);
+    }
+  }
+  const detail = problems.length > 0 ? problems.join('; ') : 'admin configuration is invalid';
+  return `Admin panel is not configured on this deployment: ${detail}. Update ADMIN_PASSWORD (8+ characters) and/or ADMIN_SESSION_SECRET (16+ characters) in the hosting project's environment variables for this deployment target, then redeploy.`;
 }
 
 function sha256(value) {
@@ -1767,7 +1826,10 @@ module.exports = {
   ADMIN_COOKIE,
   SESSION_TTL_MS,
   DEV_PASSWORD,
+  ADMIN_REQUIREMENTS,
   getAdminConfig,
+  getAdminDiagnostics,
+  describeAdminConfigIssue,
   verifyAdminPassword,
   createAdminSession,
   verifyAdminSession,
@@ -1935,13 +1997,15 @@ module.exports = app;
 
 ```dotenv
 # Sriram Hub demo settings
+# Copy the variable names you need into your shell or hosting dashboard.
+# This file is not loaded automatically, and values are intentionally blank.
 PORT=3000
-NODE_ENV=development
 
-# Separate demo admin panel (/admin)
-# Required in production; replace these placeholder values before deploying.
-ADMIN_PASSWORD=replace-with-a-strong-admin-password
-ADMIN_SESSION_SECRET=replace-with-a-long-random-session-secret
+# Separate demo admin panel (/admin). Both values are required in production:
+#   ADMIN_PASSWORD         at least 8 characters
+#   ADMIN_SESSION_SECRET   at least 16 characters (a long random string)
+ADMIN_PASSWORD=
+ADMIN_SESSION_SECRET=
 
 # Optional: local JSON file for pretend order summaries shown in the demo admin.
 # DEMO_ORDERS_FILE=storage/demo-orders.json
@@ -2286,6 +2350,11 @@ check('demo admin API, auth and order recording are wired', () => {
   assert(auth.includes("env.ADMIN_PASSWORD") && auth.includes('env.ADMIN_SESSION_SECRET'), 'admin auth should read credentials from environment variables');
   assert(auth.includes('createHmac') && auth.includes('timingSafeEqual'), 'admin auth should use signed sessions and timing-safe comparisons');
   assert(auth.includes("env.NODE_ENV === 'production'"), 'admin auth should distinguish production from local preview');
+  assert(auth.includes('describeAdminConfigIssue') && auth.includes('getAdminDiagnostics'), 'admin auth should describe configuration problems without exposing values');
+  assert(server.includes('function sendAdminNotConfigured') && server.includes('admin: getAdminDiagnostics(config)'), 'admin 503 responses should include non-secret configuration diagnostics');
+  const envExample = read('.env.example');
+  assert(/^ADMIN_PASSWORD=\s*$/m.test(envExample) && /^ADMIN_SESSION_SECRET=\s*$/m.test(envExample), '.env.example must leave admin values blank so known placeholders are never copied into production');
+  assert(envExample.includes('at least 8 characters') && envExample.includes('at least 16 characters'), '.env.example should document the admin minimum lengths');
 });
 
 /* ------------------------------ 4. Server & syntax --------------------------- */
@@ -2839,23 +2908,25 @@ check('demo admin panel requires login and records pretend order totals', async 
 
 check('demo admin configuration stays locked in production until credentials are strong', async () => {
   const { getAdminConfig } = require('../src/admin');
-  assert.equal(getAdminConfig({ NODE_ENV: 'production' }).configured, false);
-  assert.equal(
-    getAdminConfig({
-      NODE_ENV: 'production',
-      ADMIN_PASSWORD: 'short',
-      ADMIN_SESSION_SECRET: 'long-enough-session-secret',
-    }).configured,
-    false
-  );
-  assert.equal(
-    getAdminConfig({
-      NODE_ENV: 'production',
-      ADMIN_PASSWORD: 'long-enough-password',
-      ADMIN_SESSION_SECRET: 'short',
-    }).configured,
-    false
-  );
+  const missing = getAdminConfig({ NODE_ENV: 'production' });
+  assert.equal(missing.configured, false);
+  assert.deepEqual(missing.checks, { ADMIN_PASSWORD: 'missing', ADMIN_SESSION_SECRET: 'missing' });
+
+  const shortPassword = getAdminConfig({
+    NODE_ENV: 'production',
+    ADMIN_PASSWORD: 'short',
+    ADMIN_SESSION_SECRET: 'long-enough-session-secret',
+  });
+  assert.equal(shortPassword.configured, false);
+  assert.deepEqual(shortPassword.checks, { ADMIN_PASSWORD: 'too_short', ADMIN_SESSION_SECRET: 'ok' });
+
+  const shortSecret = getAdminConfig({
+    NODE_ENV: 'production',
+    ADMIN_PASSWORD: 'long-enough-password',
+    ADMIN_SESSION_SECRET: 'short',
+  });
+  assert.equal(shortSecret.configured, false);
+  assert.deepEqual(shortSecret.checks, { ADMIN_PASSWORD: 'ok', ADMIN_SESSION_SECRET: 'too_short' });
 
   const ready = getAdminConfig({
     NODE_ENV: 'production',
@@ -2864,10 +2935,71 @@ check('demo admin configuration stays locked in production until credentials are
   });
   assert.equal(ready.configured, true);
   assert.equal(ready.usingFallback, false);
+  assert.deepEqual(ready.checks, { ADMIN_PASSWORD: 'ok', ADMIN_SESSION_SECRET: 'ok' });
 
   const preview = getAdminConfig({});
   assert.equal(preview.configured, true);
   assert.equal(preview.usingFallback, true);
+});
+
+check('admin configuration errors identify the invalid variable without revealing values', async () => {
+  if (!IS_LOCAL) return; // Live deployment credentials are private.
+
+  const { getAdminConfig, getAdminDiagnostics, describeAdminConfigIssue } = require('../src/admin');
+  const saved = {
+    NODE_ENV: process.env.NODE_ENV,
+    ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
+    ADMIN_SESSION_SECRET: process.env.ADMIN_SESSION_SECRET,
+  };
+  const restore = () => {
+    for (const key of Object.keys(saved)) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  };
+
+  try {
+    process.env.NODE_ENV = 'production';
+    process.env.ADMIN_PASSWORD = 'local-test-password-value';
+    process.env.ADMIN_SESSION_SECRET = 'tiny-secret';
+    const shortSecret = await get('/api/admin/orders');
+    assert.equal(shortSecret.status, 503);
+    assert.equal(shortSecret.headers.get('cache-control'), 'no-store');
+    assert.equal(shortSecret.data.code, 'ADMIN_PANEL_NOT_CONFIGURED');
+    assert.match(shortSecret.data.error, /ADMIN_SESSION_SECRET is shorter than the required 16 characters/i);
+    assert.equal(shortSecret.data.admin.configured, false);
+    assert.equal(shortSecret.data.admin.checks.ADMIN_PASSWORD, 'ok');
+    assert.equal(shortSecret.data.admin.checks.ADMIN_SESSION_SECRET, 'too_short');
+    assert.equal(shortSecret.data.admin.requirements.ADMIN_PASSWORD.minLength, 8);
+    assert.equal(shortSecret.data.admin.requirements.ADMIN_SESSION_SECRET.minLength, 16);
+    const shortSecretBody = JSON.stringify(shortSecret.data);
+    assert.ok(!shortSecretBody.includes(process.env.ADMIN_PASSWORD), 'error body must not reveal the password value');
+    assert.ok(!shortSecretBody.includes(process.env.ADMIN_SESSION_SECRET), 'error body must not reveal the secret value');
+
+    delete process.env.ADMIN_PASSWORD;
+    process.env.ADMIN_SESSION_SECRET = 'local-test-session-secret-0123456789';
+    const missingPassword = await postJson('/api/admin/login', { password: 'anything' });
+    assert.equal(missingPassword.status, 503);
+    assert.equal(missingPassword.data.code, 'ADMIN_PANEL_NOT_CONFIGURED');
+    assert.match(missingPassword.data.error, /ADMIN_PASSWORD is not visible to this deployment/i);
+    assert.equal(missingPassword.data.admin.checks.ADMIN_PASSWORD, 'missing');
+    assert.equal(missingPassword.data.admin.checks.ADMIN_SESSION_SECRET, 'ok');
+    assert.ok(!JSON.stringify(missingPassword.data).includes(process.env.ADMIN_SESSION_SECRET));
+
+    const productionConfig = getAdminConfig({
+      NODE_ENV: 'production',
+      ADMIN_PASSWORD: 'short',
+      ADMIN_SESSION_SECRET: 'also-short',
+    });
+    const message = describeAdminConfigIssue(productionConfig);
+    assert.match(message, /ADMIN_PASSWORD is shorter than the required 8 characters/i);
+    assert.match(message, /ADMIN_SESSION_SECRET is shorter than the required 16 characters/i);
+    const diagnostics = JSON.stringify(getAdminDiagnostics(productionConfig));
+    assert.ok(!diagnostics.includes('also-short'), 'diagnostics must not include credential values');
+    assert.ok(diagnostics.includes('too_short'));
+  } finally {
+    restore();
+  }
 });
 
 check('POST /api/checkout rejects invalid or incomplete carts', async () => {
@@ -3133,8 +3265,9 @@ npm start
 
 Notes:
 
-- The app does **not** automatically load values from `.env`. Set variables in your shell or in the hosting dashboard; `.env.example` lists the names as a reference. Never commit real secrets.
+- The app does **not** automatically load values from `.env`. Set variables in your shell or in the hosting dashboard; `.env.example` lists the names with blank values. Never commit real secrets.
 - When `NODE_ENV=production`, admin login stays disabled (HTTP 503) until both `ADMIN_PASSWORD` (8+ characters) and `ADMIN_SESSION_SECRET` (16+ characters) are set. The storefront still works.
+- If the 503 message says a variable is "not visible" or "shorter than the required" length, fix that variable in the hosting dashboard for the deployment's environment (Production or Preview), then redeploy. The error never includes the values. On Vercel, use the exact names `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET`, enable them for the environment you are opening, and add them to the same Vercel project that serves the URL.
 - Changing `ADMIN_SESSION_SECRET` signs out existing admin sessions.
 
 ### Scripts
@@ -3345,8 +3478,8 @@ Category slugs: `shirts`, `t-shirts`, `jeans`, `jackets`.
 ## Before publishing
 
 1. **Run the checks:** `npm test` must print the build passing and `0 failed`. Both checks are self-contained and need no database or secrets.
-2. **Review the diff:** `git status` and `git diff --stat`. Changes are intentionally left uncommitted; commit only after you are happy with them.
-3. **Set the admin variables in production:** on your host, set `NODE_ENV=production`, a strong `ADMIN_PASSWORD` (8+ characters) and a long random `ADMIN_SESSION_SECRET` (16+ characters). Never keep the local preview password or placeholder values on a public site.
+2. **Review the diff:** `git status` and `git diff --stat` before committing. Never stage `.env`, `data/`, `storage/` or any real secret.
+3. **Set the admin variables in production:** on your host, set a strong `ADMIN_PASSWORD` (8+ characters) and a long random `ADMIN_SESSION_SECRET` (16+ characters). Vercel sets `NODE_ENV=production` automatically. Never keep the local preview password or placeholder values on a public site. After changing environment variables, redeploy so the new values reach the running function.
 4. **Decide on demo order storage:** local `storage/demo-orders.json` persists across restarts on a normal Node server. On serverless hosts (such as Vercel) the temp file is ephemeral and may reset or differ per instance; use a normal Node host if you want the demo order history to persist.
 5. **Check the Google verification tag:** `public/index.html` still carries a `google-site-verification` meta tag from an earlier task. Keep it if it belongs to your Search Console property; otherwise replace or remove it.
 6. **Set hosting environment:** `PORT` is optional (defaults to `3000`). For a Node host, use `npm start`. For Vercel, import the repo — `vercel.json` and `api/index.js` are included, keeping the serverless storage caveat above in mind.
@@ -3354,7 +3487,28 @@ Category slugs: `shirts`, `t-shirts`, `jeans`, `jackets`.
 8. **Footer contact details:** the footer shows the contact email `srirammurthi2007@gmail.com` and keeps the existing LinkedIn, Discord and YouTube URLs as icons that open in new tabs. If the email or a profile changes, update `CONTACT_EMAIL` / `SOCIAL_LINKS` in `public/js/app.js`, `scripts/build.js` and `tests/api-smoke.js` together so the checks keep matching.
 9. **Optional smoke check after deploy:** `BASE_URL=https://your-domain npm run test:api` runs the public catalogue, page and fake-checkout checks against the live deployment. Note that those checkout calls will add demo orders to that deployment's admin log. Admin sign-in checks are skipped against a remote URL because the deployment password is private.
 
-Nothing has been committed, pushed or deployed yet.
+### Troubleshooting "Admin panel is not configured on this deployment"
+
+The admin API returns HTTP 503 with a non-secret diagnostic, for example:
+
+```json
+{
+  "error": "Admin panel is not configured on this deployment: ADMIN_SESSION_SECRET is shorter than the required 16 characters. ...",
+  "code": "ADMIN_PANEL_NOT_CONFIGURED",
+  "admin": {
+    "configured": false,
+    "production": true,
+    "usingFallback": false,
+    "checks": { "ADMIN_PASSWORD": "ok", "ADMIN_SESSION_SECRET": "too_short" },
+    "requirements": {
+      "ADMIN_PASSWORD": { "minLength": 8 },
+      "ADMIN_SESSION_SECRET": { "minLength": 16 }
+    }
+  }
+}
+```
+
+`checks` can be `ok`, `missing` or `too_short`. `missing` means the running deployment cannot see a variable with that exact name (check the Vercel project, environment scope and spelling). `too_short` means the variable is set but does not meet the minimum length; update it in Vercel, then redeploy. Values are never returned.
 ````
 
 

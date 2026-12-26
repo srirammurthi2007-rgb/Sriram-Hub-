@@ -436,23 +436,25 @@ check('demo admin panel requires login and records pretend order totals', async 
 
 check('demo admin configuration stays locked in production until credentials are strong', async () => {
   const { getAdminConfig } = require('../src/admin');
-  assert.equal(getAdminConfig({ NODE_ENV: 'production' }).configured, false);
-  assert.equal(
-    getAdminConfig({
-      NODE_ENV: 'production',
-      ADMIN_PASSWORD: 'short',
-      ADMIN_SESSION_SECRET: 'long-enough-session-secret',
-    }).configured,
-    false
-  );
-  assert.equal(
-    getAdminConfig({
-      NODE_ENV: 'production',
-      ADMIN_PASSWORD: 'long-enough-password',
-      ADMIN_SESSION_SECRET: 'short',
-    }).configured,
-    false
-  );
+  const missing = getAdminConfig({ NODE_ENV: 'production' });
+  assert.equal(missing.configured, false);
+  assert.deepEqual(missing.checks, { ADMIN_PASSWORD: 'missing', ADMIN_SESSION_SECRET: 'missing' });
+
+  const shortPassword = getAdminConfig({
+    NODE_ENV: 'production',
+    ADMIN_PASSWORD: 'short',
+    ADMIN_SESSION_SECRET: 'long-enough-session-secret',
+  });
+  assert.equal(shortPassword.configured, false);
+  assert.deepEqual(shortPassword.checks, { ADMIN_PASSWORD: 'too_short', ADMIN_SESSION_SECRET: 'ok' });
+
+  const shortSecret = getAdminConfig({
+    NODE_ENV: 'production',
+    ADMIN_PASSWORD: 'long-enough-password',
+    ADMIN_SESSION_SECRET: 'short',
+  });
+  assert.equal(shortSecret.configured, false);
+  assert.deepEqual(shortSecret.checks, { ADMIN_PASSWORD: 'ok', ADMIN_SESSION_SECRET: 'too_short' });
 
   const ready = getAdminConfig({
     NODE_ENV: 'production',
@@ -461,10 +463,71 @@ check('demo admin configuration stays locked in production until credentials are
   });
   assert.equal(ready.configured, true);
   assert.equal(ready.usingFallback, false);
+  assert.deepEqual(ready.checks, { ADMIN_PASSWORD: 'ok', ADMIN_SESSION_SECRET: 'ok' });
 
   const preview = getAdminConfig({});
   assert.equal(preview.configured, true);
   assert.equal(preview.usingFallback, true);
+});
+
+check('admin configuration errors identify the invalid variable without revealing values', async () => {
+  if (!IS_LOCAL) return; // Live deployment credentials are private.
+
+  const { getAdminConfig, getAdminDiagnostics, describeAdminConfigIssue } = require('../src/admin');
+  const saved = {
+    NODE_ENV: process.env.NODE_ENV,
+    ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
+    ADMIN_SESSION_SECRET: process.env.ADMIN_SESSION_SECRET,
+  };
+  const restore = () => {
+    for (const key of Object.keys(saved)) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  };
+
+  try {
+    process.env.NODE_ENV = 'production';
+    process.env.ADMIN_PASSWORD = 'local-test-password-value';
+    process.env.ADMIN_SESSION_SECRET = 'tiny-secret';
+    const shortSecret = await get('/api/admin/orders');
+    assert.equal(shortSecret.status, 503);
+    assert.equal(shortSecret.headers.get('cache-control'), 'no-store');
+    assert.equal(shortSecret.data.code, 'ADMIN_PANEL_NOT_CONFIGURED');
+    assert.match(shortSecret.data.error, /ADMIN_SESSION_SECRET is shorter than the required 16 characters/i);
+    assert.equal(shortSecret.data.admin.configured, false);
+    assert.equal(shortSecret.data.admin.checks.ADMIN_PASSWORD, 'ok');
+    assert.equal(shortSecret.data.admin.checks.ADMIN_SESSION_SECRET, 'too_short');
+    assert.equal(shortSecret.data.admin.requirements.ADMIN_PASSWORD.minLength, 8);
+    assert.equal(shortSecret.data.admin.requirements.ADMIN_SESSION_SECRET.minLength, 16);
+    const shortSecretBody = JSON.stringify(shortSecret.data);
+    assert.ok(!shortSecretBody.includes(process.env.ADMIN_PASSWORD), 'error body must not reveal the password value');
+    assert.ok(!shortSecretBody.includes(process.env.ADMIN_SESSION_SECRET), 'error body must not reveal the secret value');
+
+    delete process.env.ADMIN_PASSWORD;
+    process.env.ADMIN_SESSION_SECRET = 'local-test-session-secret-0123456789';
+    const missingPassword = await postJson('/api/admin/login', { password: 'anything' });
+    assert.equal(missingPassword.status, 503);
+    assert.equal(missingPassword.data.code, 'ADMIN_PANEL_NOT_CONFIGURED');
+    assert.match(missingPassword.data.error, /ADMIN_PASSWORD is not visible to this deployment/i);
+    assert.equal(missingPassword.data.admin.checks.ADMIN_PASSWORD, 'missing');
+    assert.equal(missingPassword.data.admin.checks.ADMIN_SESSION_SECRET, 'ok');
+    assert.ok(!JSON.stringify(missingPassword.data).includes(process.env.ADMIN_SESSION_SECRET));
+
+    const productionConfig = getAdminConfig({
+      NODE_ENV: 'production',
+      ADMIN_PASSWORD: 'short',
+      ADMIN_SESSION_SECRET: 'also-short',
+    });
+    const message = describeAdminConfigIssue(productionConfig);
+    assert.match(message, /ADMIN_PASSWORD is shorter than the required 8 characters/i);
+    assert.match(message, /ADMIN_SESSION_SECRET is shorter than the required 16 characters/i);
+    const diagnostics = JSON.stringify(getAdminDiagnostics(productionConfig));
+    assert.ok(!diagnostics.includes('also-short'), 'diagnostics must not include credential values');
+    assert.ok(diagnostics.includes('too_short'));
+  } finally {
+    restore();
+  }
 });
 
 check('POST /api/checkout rejects invalid or incomplete carts', async () => {

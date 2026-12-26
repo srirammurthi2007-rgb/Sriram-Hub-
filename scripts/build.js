@@ -318,6 +318,11 @@ check('demo admin API, auth and order recording are wired', () => {
   assert(auth.includes("env.ADMIN_PASSWORD") && auth.includes('env.ADMIN_SESSION_SECRET'), 'admin auth should read credentials from environment variables');
   assert(auth.includes('createHmac') && auth.includes('timingSafeEqual'), 'admin auth should use signed sessions and timing-safe comparisons');
   assert(auth.includes("env.NODE_ENV === 'production'"), 'admin auth should distinguish production from local preview');
+  assert(auth.includes('describeAdminConfigIssue') && auth.includes('getAdminDiagnostics'), 'admin auth should describe configuration problems without exposing values');
+  assert(server.includes('function sendAdminNotConfigured') && server.includes('admin: getAdminDiagnostics(config)'), 'admin 503 responses should include non-secret configuration diagnostics');
+  const envExample = read('.env.example');
+  assert(/^ADMIN_PASSWORD=\s*$/m.test(envExample) && /^ADMIN_SESSION_SECRET=\s*$/m.test(envExample), '.env.example must leave admin values blank so known placeholders are never copied into production');
+  assert(envExample.includes('at least 8 characters') && envExample.includes('at least 16 characters'), '.env.example should document the admin minimum lengths');
 });
 
 /* ------------------------------ 4. Server & syntax --------------------------- */

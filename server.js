@@ -12,6 +12,8 @@ const {
 } = require('./src/catalog');
 const {
   getAdminConfig,
+  getAdminDiagnostics,
+  describeAdminConfigIssue,
   verifyAdminPassword,
   createAdminSession,
   getAdminSession,
@@ -88,12 +90,19 @@ function noteFailedLogin(key, now) {
   return current;
 }
 
+function sendAdminNotConfigured(res) {
+  const config = getAdminConfig();
+  return res.status(503).json({
+    error: describeAdminConfigIssue(config),
+    code: 'ADMIN_PANEL_NOT_CONFIGURED',
+    admin: getAdminDiagnostics(config),
+  });
+}
+
 function requireAdmin(req, res, next) {
   res.setHeader('Cache-Control', 'no-store');
   if (!getAdminConfig().configured) {
-    return res.status(503).json({
-      error: 'Admin panel is not configured on this deployment. Set ADMIN_PASSWORD and ADMIN_SESSION_SECRET.',
-    });
+    return sendAdminNotConfigured(res);
   }
   if (!getAdminSession(req)) {
     return res.status(401).json({ error: 'Admin login required.' });
@@ -308,9 +317,7 @@ app.post('/api/admin/login', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const config = getAdminConfig();
   if (!config.configured) {
-    return res.status(503).json({
-      error: 'Admin panel is not configured on this deployment. Set ADMIN_PASSWORD and ADMIN_SESSION_SECRET.',
-    });
+    return sendAdminNotConfigured(res);
   }
 
   const now = Date.now();
