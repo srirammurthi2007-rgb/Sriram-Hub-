@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 750" role="img" aria-label="Lightweight Bomber Jacket illustration">
+<rect width="600" height="750" fill="#e9ece2"/>
+  <circle cx="468" cy="168" r="150" fill="#cfd6bd" opacity="0.72"/>
+  <circle cx="104" cy="612" r="118" fill="#f1c5ad" opacity="0.5"/>
+  <path d="M0 690 L600 610 L600 750 L0 750 Z" fill="#364122" opacity="0.06"/>
+  <ellipse cx="300" cy="622" rx="205" ry="24" fill="#364122" opacity="0.13"/>
+  <path d="M215 160 L140 195 L88 340 L155 375 L195 300 L195 600 L405 600 L405 300 L445 375 L512 340 L460 195 L385 160 L330 160 L300 220 L270 160 Z" fill="#6f7d4e" stroke="#364122" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M262 162 Q300 196 338 162 L352 146 Q300 172 248 146 Z" fill="#364122" stroke="#364122" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="195" y="576" width="210" height="32" rx="7" fill="#d9e0c4" stroke="#364122" stroke-width="4"/>
+  <path d="M206 586 L206 600 M224 586 L224 600 M242 586 L242 600 M260 586 L260 600 M278 586 L278 600 M322 586 L322 600 M340 586 L340 600 M358 586 L358 600 M376 586 L376 600 M394 586 L394 600" stroke="#364122" stroke-width="3" opacity="0.55"/>
+  <path d="M232 452 L266 490 M368 452 L334 490" stroke="#364122" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
+  <path d="M88 340 L155 375 M512 340 L445 375" stroke="#d9e0c4" stroke-width="9" opacity="0.75"/>
+  <text x="300" y="714" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="3.2" fill="#364122" opacity="0.62">SRIRAM HUB · DEMO</text>
+</svg>

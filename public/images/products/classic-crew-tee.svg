@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 750" role="img" aria-label="Classic Crew Tee illustration">
+<rect width="600" height="750" fill="#ecebe9"/>
+  <circle cx="468" cy="168" r="150" fill="#d6d3cf" opacity="0.72"/>
+  <circle cx="104" cy="612" r="118" fill="#f4c9b6" opacity="0.5"/>
+  <path d="M0 690 L600 610 L600 750 L0 750 Z" fill="#151518" opacity="0.06"/>
+  <ellipse cx="300" cy="622" rx="180" ry="24" fill="#151518" opacity="0.13"/>
+  <path d="M215 160 L145 200 L100 335 L165 365 L195 300 L195 590 L405 590 L405 300 L435 365 L500 335 L455 200 L385 160 Q300 240 215 160 Z" fill="#3b3b41" stroke="#151518" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M222 168 Q300 238 378 168" fill="none" stroke="#a9a9b4" stroke-width="8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M100 335 L165 365" stroke="#a9a9b4" stroke-width="8" opacity="0.7"/>
+  <path d="M500 335 L435 365" stroke="#a9a9b4" stroke-width="8" opacity="0.7"/>
+  <path d="M300 264 L300 430" stroke="#a9a9b4" stroke-width="5" stroke-linecap="round" opacity="0.35"/>
+  <circle cx="300" cy="320" r="9" fill="none" stroke="#a9a9b4" stroke-width="3.5" opacity="0.65"/>
+  <path d="M195 570 L405 570" stroke="#151518" stroke-width="2.5" stroke-dasharray="6 6" opacity="0.4"/>
+  <text x="300" y="714" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="3.2" fill="#151518" opacity="0.62">SRIRAM HUB · DEMO</text>
+</svg>

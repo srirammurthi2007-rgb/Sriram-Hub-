@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 750" role="img" aria-label="Straight-Fit Indigo Jeans illustration">
+<rect width="600" height="750" fill="#e6eaf0"/>
+  <circle cx="468" cy="168" r="150" fill="#c9d5e4" opacity="0.72"/>
+  <circle cx="104" cy="612" r="118" fill="#efc5b2" opacity="0.5"/>
+  <path d="M0 690 L600 610 L600 750 L0 750 Z" fill="#1b3153" opacity="0.06"/>
+  <ellipse cx="300" cy="622" rx="200" ry="24" fill="#1b3153" opacity="0.13"/>
+  <rect x="205" y="153" width="190" height="46" rx="8" fill="#b7cce5" stroke="#1b3153" stroke-width="5"/>
+  <rect x="228" y="153" width="16" height="46" fill="#3f5f8f" stroke="#1b3153" stroke-width="3"/>
+  <rect x="356" y="153" width="16" height="46" fill="#3f5f8f" stroke="#1b3153" stroke-width="3"/>
+  <circle cx="300" cy="176" r="8" fill="#3f5f8f" stroke="#1b3153" stroke-width="3"/>
+  <path d="M205 199 L395 199 L404 600 L318 600 L300 350 L282 600 L196 600 Z" fill="#3f5f8f" stroke="#1b3153" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M300 201 L300 348" stroke="#1b3153" stroke-width="4" opacity="0.65"/>
+  <path d="M300 214 Q322 230 318 250" fill="none" stroke="#b7cce5" stroke-width="3.5" stroke-linecap="round" opacity="0.8"/>
+  <path d="M205 232 Q242 244 238 288" fill="none" stroke="#b7cce5" stroke-width="3.5" stroke-dasharray="6 5" opacity="0.85"/>
+  <path d="M395 232 Q358 244 362 288" fill="none" stroke="#b7cce5" stroke-width="3.5" stroke-dasharray="6 5" opacity="0.85"/>
+  <path d="M218 222 L214 580" stroke="#b7cce5" stroke-width="3" stroke-dasharray="7 6" opacity="0.85"/>
+  <path d="M382 222 L386 580" stroke="#b7cce5" stroke-width="3" stroke-dasharray="7 6" opacity="0.85"/>
+  
+  <path d="M214 588 L286 588 M314 588 L388 588" stroke="#1b3153" stroke-width="3" stroke-dasharray="5 5" opacity="0.45"/>
+  <text x="300" y="714" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="3.2" fill="#1b3153" opacity="0.62">SRIRAM HUB · DEMO</text>
+</svg>

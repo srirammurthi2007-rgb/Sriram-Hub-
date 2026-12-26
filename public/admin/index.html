@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#171613">
+  <meta name="description" content="Separate demo admin panel for Sriram Hub. View pretend orders, totals and the catalogue.">
+  <title>Admin — Sriram Hub Demo Store</title>
+  <link rel="icon" type="image/svg+xml" href="/images/logo.svg">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body data-admin-page>
+  <!-- ------------------------------- Login view ------------------------------- -->
+  <div id="login-view" class="login-view">
+    <section class="login-card" aria-labelledby="login-title">
+      <div class="login-brand">
+        <img src="/images/logo.svg" alt="" width="46" height="46">
+        <span class="login-brand-name">Sriram <em>Hub</em></span>
+      </div>
+      <p class="admin-kicker">Separate admin panel · Demo only</p>
+      <h1 id="login-title">Admin sign in</h1>
+      <p class="login-lead">View demo orders and pretend totals. No real orders, payments or customer data are collected.</p>
+
+      <form id="login-form" class="login-form" novalidate>
+        <label for="admin-password">Admin password</label>
+        <div class="password-row">
+          <input id="admin-password" name="password" type="password" autocomplete="current-password" required maxlength="200" placeholder="Enter admin password" aria-describedby="login-help login-error">
+          <button class="ghost-btn" id="toggle-password" type="button" aria-label="Show password" aria-pressed="false">Show</button>
+        </div>
+        <p class="field-help" id="login-help">Local preview password: <code>sriram-demo-admin</code> unless <code>ADMIN_PASSWORD</code> is set.</p>
+        <p class="form-error" id="login-error" role="alert" hidden></p>
+        <p class="form-notice" id="login-notice" role="status" hidden></p>
+        <button class="primary-btn" id="login-submit" type="submit">Sign in to demo admin</button>
+      </form>
+
+      <div class="login-foot">
+        <a class="back-link" href="/">← Back to storefront</a>
+        <span>Demo admin · No customer or payment data</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- ----------------------------- Dashboard view ----------------------------- -->
+  <div id="admin-app" class="admin-shell" hidden>
+    <a class="admin-skip" href="#admin-main">Skip to admin content</a>
+
+    <aside class="admin-side">
+      <a class="admin-brand" href="/admin" aria-label="Sriram Hub admin home">
+        <img src="/images/logo.svg" alt="" width="40" height="40">
+        <span class="admin-brand-text">Sriram <em>Hub</em><small>Admin demo</small></span>
+      </a>
+
+      <nav class="admin-nav" aria-label="Admin sections">
+        <a href="#overview" class="is-active" data-section-link="overview">Overview</a>
+        <a href="#demo-orders" data-section-link="demo-orders">Demo orders</a>
+        <a href="#catalogue" data-section-link="catalogue">Catalogue</a>
+      </nav>
+
+      <div class="admin-side-foot">
+        <p class="side-note">Demo admin only. Orders are pretend records with no customer or payment details.</p>
+        <a class="side-link" href="/" target="_blank" rel="noopener">Open storefront ↗</a>
+        <button class="logout-btn" id="logout-btn" type="button">Sign out</button>
+      </div>
+    </aside>
+
+    <div class="admin-body">
+      <header class="admin-topbar">
+        <div>
+          <p class="admin-kicker">Demo admin panel</p>
+          <h1>Store overview</h1>
+        </div>
+        <div class="topbar-actions">
+          <span class="sync-status is-loading" id="sync-status" role="status" aria-live="polite">Checking session…</span>
+          <button class="ghost-btn" id="refresh-btn" type="button">Refresh</button>
+        </div>
+      </header>
+
+      <div class="admin-demo-banner" role="note">
+        Demo admin — totals are pretend and no customer, address, email, phone or payment data is stored.
+      </div>
+
+      <main id="admin-main" class="admin-main">
+        <section id="overview" class="admin-section" aria-labelledby="overview-title">
+          <div class="section-title-row">
+            <div>
+              <p class="admin-kicker">At a glance</p>
+              <h2 id="overview-title">Demo order summary</h2>
+            </div>
+            <span class="saved-note" id="saved-note">—</span>
+          </div>
+
+          <div class="stat-grid">
+            <article class="stat-card">
+              <p class="stat-label">Demo orders</p>
+              <p class="stat-value" id="stat-orders">0</p>
+              <p class="stat-hint">Pretend checkouts recorded</p>
+            </article>
+            <article class="stat-card stat-card--accent">
+              <p class="stat-label">Pretend revenue</p>
+              <p class="stat-value" id="stat-revenue">₹0</p>
+              <p class="stat-hint">Sum of demo order totals</p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-label">Demo items sold</p>
+              <p class="stat-value" id="stat-items">0</p>
+              <p class="stat-hint">Total pretend quantity</p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-label">Average demo order</p>
+              <p class="stat-value" id="stat-avg">₹0</p>
+              <p class="stat-hint">Pretend average total</p>
+            </article>
+          </div>
+        </section>
+
+        <section id="demo-orders" class="admin-section" aria-labelledby="orders-title">
+          <div class="section-title-row">
+            <div>
+              <p class="admin-kicker">Newest first</p>
+              <h2 id="orders-title">Demo orders</h2>
+            </div>
+            <span class="pill" id="orders-count-pill">0 orders</span>
+          </div>
+          <div id="orders-content" class="panel" aria-live="polite">
+            <p class="loading-state">Loading demo orders…</p>
+          </div>
+        </section>
+
+        <section id="catalogue" class="admin-section" aria-labelledby="catalogue-title">
+          <div class="section-title-row">
+            <div>
+              <p class="admin-kicker">Read-only · from src/catalog.js</p>
+              <h2 id="catalogue-title">Catalogue</h2>
+            </div>
+            <span class="pill" id="catalogue-count-pill">0 products</span>
+          </div>
+          <div id="catalogue-grid" class="catalogue-grid">
+            <p class="loading-state panel">Loading catalogue…</p>
+          </div>
+        </section>
+      </main>
+
+      <footer class="admin-footer">
+        Sriram Hub demo admin · No real orders, payments or personal data.
+      </footer>
+    </div>
+  </div>
+
+  <div class="toast" id="admin-toast" role="status" aria-live="polite"></div>
+  <script src="/admin/admin.js" defer></script>
+</body>
+</html>
